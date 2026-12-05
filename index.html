@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>招聘进度台</title>
+<style>
+:root{
+  --bg:#f4f5f7;--panel:#ffffff;--ink:#1c2530;--muted:#677280;--line:#dde1e7;
+  --accent:#1d5f8a;--accent-ink:#ffffff;--accent-soft:#e2edf5;
+  --warn:#9a5b0a;--warn-soft:#fbeed9;--bad:#a8332a;--bad-soft:#f8e2df;--ok:#27704f;--ok-soft:#dcefe5;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#14181d;--panel:#1b2129;--ink:#e6eaef;--muted:#97a1ae;--line:#2d3641;
+  --accent:#74b6e0;--accent-ink:#0c1822;--accent-soft:#1d3342;
+  --warn:#e8a850;--warn-soft:#3a2d17;--bad:#f08a7f;--bad-soft:#3d201d;--ok:#6fcaa0;--ok-soft:#173226}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:16px 16px 60px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.02em}
+.today{color:var(--muted);font-size:13px}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;cursor:pointer;color:var(--muted);font-weight:600}
+nav button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.banner{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+.hidden{display:none!important}
+
+/* pipeline */
+.pipe{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow-x:auto;margin-bottom:14px}
+.pipe button{flex:1 0 92px;background:none;border:0;border-right:1px solid var(--line);padding:10px 8px 9px;cursor:pointer;text-align:left;position:relative}
+.pipe button:last-child{border-right:0}
+.pipe .n{display:block;font-size:26px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.pipe .l{display:block;font-size:13px;color:var(--muted)}
+.pipe .t{display:block;font-size:12px;color:var(--bad);min-height:18px}
+.pipe button[aria-pressed="true"]{background:var(--accent-soft)}
+.pipe button[aria-pressed="true"] .l{color:var(--accent);font-weight:600}
+
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.bar input[type=search],.bar select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:0}
+.bar input[type=search]{flex:1 1 160px}
+.grow{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--bad)}
+.btn.small{padding:4px 10px;font-weight:500;font-size:13px}
+.toggle{display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:14px}
+
+/* table */
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th{text-align:left;font-size:13px;color:var(--muted);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--line)}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.sub{font-size:13px;color:var(--muted)}
+.sub.over{color:var(--warn);font-weight:600}
+.chip{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:99px;margin:0 4px 4px 0}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.stage-sel{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.empty{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:28px 18px;text-align:center;color:var(--muted)}
+
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.gh{font-size:13px;color:var(--muted);margin-bottom:6px}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-bottom:14px}
+.gcard{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:10px 12px}
+.gcard.ready{border-left-color:var(--ok)}
+.gact{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.bl{display:flex;gap:8px;align-items:baseline;padding:5px 0;cursor:pointer;flex-wrap:wrap}
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.panel h2{font-size:16px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+label.f{display:block;font-size:13px;color:var(--muted)}
+label.f input,label.f select,label.f textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{resize:vertical;min-height:80px}
+.todaychips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.arc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
+.arc-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.arc-h b{font-variant-numeric:tabular-nums}
+.file{display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px dashed var(--line);margin-top:6px;font-size:14px;flex-wrap:wrap}
+.file span.nm{flex:1 1 180px;word-break:break-all}
+.hint{font-size:13px;color:var(--muted)}
+
+/* dialog */
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(620px,94vw);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{padding:18px;overflow:auto;max-height:90vh}
+.dlg h2{margin:0 0 12px;font-size:18px}
+fieldset{border:1px solid var(--line);border-radius:10px;margin:12px 0 0;padding:8px 12px 10px}
+legend{font-size:13px;color:var(--muted);padding:0 6px}
+.checks{display:flex;gap:14px;flex-wrap:wrap}
+.checks label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.dlg-act{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+
+@media (max-width:720px){
+  .wrap{padding:12px 12px 60px}
+  table,thead,tbody,tr,td{display:block}
+  thead{display:none}
+  table{border:0;background:none}
+  tr{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:10px;padding:8px 12px}
+  td{border:0;padding:3px 0}
+  td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:12px;margin-right:8px}
+  td.act{padding-top:6px}
+}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>招聘进度台</h1>
+    <span class="today" id="today"></span>
+  </header>
+  <div id="banner" class="banner hidden"></div>
+  <nav role="tablist">
+    <button role="tab" data-tab="flow" aria-selected="true">正式流程</button>
+    <button role="tab" data-tab="archive" aria-selected="false">简历存档</button>
+    <button role="tab" data-tab="settings" aria-selected="false">设置与备份</button>
+  </nav>
+
+  <!-- 正式流程 -->
+  <section id="tab-flow">
+    <div class="pipe" id="pipe" role="group" aria-label="按阶段筛选"></div>
+    <div id="groups"></div>
+    <div class="bar">
+      <input type="search" id="q" placeholder="搜索姓名、岗位">
+      <select id="fcompany" aria-label="业务公司"></select>
+      <select id="fbatch" aria-label="面试批次"></select>
+      <label class="toggle"><input type="checkbox" id="onlyPending"> 只看有待办</label>
+      <span class="grow"></span>
+      <button class="btn" id="addBatch">安排面试批次</button>
+      <button class="btn primary" id="addCand">新增候选人</button>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- 简历存档 -->
+  <section id="tab-archive" class="hidden">
+    <div class="panel">
+      <h2>今日存档情况</h2>
+      <div class="todaychips" id="todayChips"></div>
+      <div class="grid">
+        <label class="f">日期<input type="date" id="aDate"></label>
+        <label class="f">第三方<select id="aSource"></select></label>
+        <label class="f">简历份数(选填)<input type="number" id="aCount" min="0" inputmode="numeric"></label>
+      </div>
+      <div style="margin-top:12px">
+        <label class="f">文件(简历压缩包、Excel总表,可多选)
+          <input type="file" id="aFiles" multiple>
+        </label>
+      </div>
+      <div style="margin-top:12px">
+        <label class="f">备注(选填)<input type="text" id="aNote"></label>
+      </div>
+      <div class="dlg-act">
+        <button class="btn primary" id="saveArchive">存档</button>
+      </div>
+    </div>
+
+    <div class="bar">
+      <select id="asFilter" aria-label="第三方"></select>
+      <input type="month" id="amFilter" aria-label="月份" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)">
+      <button class="btn small" id="clearAF">清除筛选</button>
+      <span class="grow"></span>
+      <button class="btn small" id="dlAll">下载列表中的全部文件</button>
+    </div>
+    <div id="archiveList"></div>
+    <p class="hint" id="usage"></p>
+  </section>
+
+  <!-- 设置 -->
+  <section id="tab-settings" class="hidden">
+    <div class="panel">
+      <h2>基础设置</h2>
+      <div class="grid">
+        <label class="f">业务公司(每行一个)<textarea id="sCompanies" placeholder="例如:&#10;XX产业投资公司&#10;XX园区运营公司"></textarea></label>
+        <label class="f">第三方(每行一个)<textarea id="sSources"></textarea></label>
+        <label class="f">同一阶段停留超过几天提醒<input type="number" id="sOverdue" min="1" inputmode="numeric"></label>
+        <label class="f">同一岗位待面试满几人可开面试<input type="number" id="sBatch" min="1" inputmode="numeric"></label>
+      </div>
+      <div class="dlg-act"><button class="btn primary" id="saveSettings">保存设置</button></div>
+    </div>
+    <div class="panel">
+      <h2>导出与备份</h2>
+      <div class="dlg-act" style="margin-top:0">
+        <button class="btn" id="exXlsx">导出 Excel(流程表 + 存档清单)</button>
+        <button class="btn" id="exJson">备份数据(不含文件)</button>
+        <button class="btn" id="imJson">恢复备份</button>
+        <input type="file" id="imFile" accept=".json" class="hidden">
+      </div>
+      <p class="hint">数据和上传的文件都保存在当前这台电脑的浏览器里。清理浏览器数据会丢失,建议每周备份一次,重要文件另存一份。</p>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg">
+    <h2 id="dlgTitle">新增候选人</h2>
+    <div class="grid">
+      <label class="f">姓名<input type="text" id="cName"></label>
+      <label class="f">业务公司<input type="text" id="cCompany" list="companyList"></label>
+      <label class="f">岗位<input type="text" id="cPosition"></label>
+      <label class="f">第三方<select id="cSource"></select></label>
+      <label class="f">当前阶段<select id="cStage"></select></label>
+    </div>
+    <datalist id="companyList"></datalist>
+    <fieldset><legend>笔试阶段</legend>
+      <label class="f">笔试成绩<input type="text" id="cWritten" placeholder="填写后视为已完成"></label>
+      <div style="margin-top:12px">
+        <div class="hint">应聘收集表(Word):第三方在笔试期间催候选人填写后上传</div>
+        <div class="file" id="formStatus" style="border-top:0;margin-top:2px"></div>
+        <input type="file" id="cFormFile" accept=".doc,.docx" class="hidden">
+      </div>
+    </fieldset>
+    <fieldset><legend>面试批次</legend>
+      <div class="grid">
+        <label class="f">批次名称<input type="text" id="cBatch" list="batchList"></label>
+        <label class="f">面试日期<input type="date" id="cIDate"></label>
+      </div>
+      <datalist id="batchList"></datalist>
+    </fieldset>
+    <label class="f" style="margin-top:12px">备注<textarea id="cNote"></textarea></label>
+    <div class="dlg-act">
+      <button class="btn primary" id="cSave">保存</button>
+      <button class="btn" id="cCancel">取消</button>
+      <span class="grow"></span>
+      <button class="btn danger" id="cDelete">删除</button>
+    </div>
+  </div>
+</dialog>
+<input type="file" id="rowForm" accept=".doc,.docx" class="hidden">
+<dialog id="bdlg">
+  <div class="dlg">
+    <h2>安排面试批次</h2>
+    <div class="grid">
+      <label class="f">批次名称<input type="text" id="bName"></label>
+      <label class="f">面试日期<input type="date" id="bDate"></label>
+    </div>
+    <fieldset><legend>选择参加这批面试的候选人(来自“待面试”)</legend><div id="bList"></div></fieldset>
+    <div class="dlg-act">
+      <button class="btn primary" id="bOk">确认安排</button>
+      <button class="btn" id="bCancel">取消</button>
+    </div>
+  </div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const STAGES=['笔试中','待面试','面试中','待offer','已上会','终止'];
+const CHECKS=[
+  {label:'笔试成绩',stage:0,done:c=>String(c.written||'').trim()!==''},
+  {label:'应聘收集表',stage:0,done:c=>!!(c.hasForm||c.form)}
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const ymd=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
+const today=()=>ymd(new Date());
+const daysSince=s=>Math.max(0,Math.round((new Date(today())-new Date(s||today()))/864e5));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+
+const state={settings:{companies:[],sources:['第三方A','第三方B','第三方C'],overdue:7,batchSize:3},cands:[],archives:[],forms:{}};
+const ui={stage:'all',onlyPending:false,q:'',company:'',aSource:'',aMonth:'',batch:''};
+let db=null,editingId=null,stagedForm=null,rowTarget=null;
+
+/* ---------- storage ---------- */
+const idb={
+  get(st,k){return new Promise((res,rej)=>{const q=db.transaction(st).objectStore(st).get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
+  put(st,v,k){return new Promise((res,rej)=>{const t=db.transaction(st,'readwrite');const o=t.objectStore(st);k===undefined?o.put(v):o.put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
+  del(st,k){return new Promise((res,rej)=>{const t=db.transaction(st,'readwrite');t.objectStore(st).delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
+  all(st){return new Promise((res,rej)=>{const q=db.transaction(st).objectStore(st).getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+};
+function openDB(){return new Promise((res,rej)=>{
+  try{
+    if(!window.indexedDB)return rej();
+    const r=indexedDB.open('recruit-desk',2);
+    r.onupgradeneeded=()=>{const d=r.result;
+      if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');
+      if(!d.objectStoreNames.contains('archives'))d.createObjectStore('archives',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('forms'))d.createObjectStore('forms',{keyPath:'id'})};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej();
+  }catch(e){rej(e)}
+})}
+async function persist(key){if(!db)return;try{await idb.put('kv',key==='settings'?state.settings:state.cands,key)}catch(e){toast('保存失败,请先导出备份')}}
+async function init(){
+  try{
+    db=await openDB();
+    const s=await idb.get('kv','settings'); if(s)Object.assign(state.settings,s);
+    const c=await idb.get('kv','cands'); if(c)state.cands=c;
+    state.archives=await idb.all('archives');
+    (await idb.all('forms')).forEach(f=>state.forms[f.id]=f);
+    state.cands.forEach(c=>{c.hasForm=!!state.forms[c.id]});
+    await migrate();
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+  }catch(e){
+    db=null;state.settings.schema=2;
+    const b=$('banner');b.classList.remove('hidden');
+    b.textContent='当前环境无法长期保存数据(例如在App预览里),关闭后内容会丢失。请把这个文件下载到电脑,用 Chrome 或 Edge 打开使用。';
+  }
+  $('today').textContent='今天 '+today();
+  renderAll();
+}
+
+const mapOld=c=>{const m=[0,2,3,4,4,5];if(typeof c.stage==='number'&&m[c.stage]!==undefined)c.stage=m[c.stage]};
+async function migrate(){
+  if(state.settings.schema===2)return;
+  state.cands.forEach(mapOld);
+  state.settings.schema=2;
+  await persist('cands');await persist('settings');
+}
+const batches=()=>[...new Set(state.cands.map(c=>c.batch).filter(Boolean))];
+
+/* ---------- helpers ---------- */
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),1800)}
+function pending(c){const i=c.stage;if(i>=5)return[];return CHECKS.filter(x=>i>=x.stage&&!x.done(c)).map(x=>x.label)}
+function isOver(c){return c.stage<4&&daysSince(c.stageDate)>=state.settings.overdue}
+function companies(){const s=new Set(state.settings.companies);state.cands.forEach(c=>c.company&&s.add(c.company));return [...s]}
+function optionList(arr,cur,blank){let h=blank?`<option value="">${blank}</option>`:'';const list=[...arr];if(cur&&!list.includes(cur))list.push(cur);return h+list.map(x=>`<option value="${esc(x)}"${x===cur?' selected':''}>${esc(x)}</option>`).join('')}
+
+/* ---------- render: flow ---------- */
+function renderPipe(){
+  const all=state.cands.length;
+  const pAll=state.cands.filter(c=>pending(c).length).length;
+  let h=`<button data-stage="all" aria-pressed="${ui.stage==='all'}"><span class="n">${all}</span><span class="l">全部</span><span class="t">${pAll?pAll+' 人有待办':''}</span></button>`;
+  STAGES.forEach((s,i)=>{
+    const list=state.cands.filter(c=>c.stage===i);
+    const p=list.filter(c=>pending(c).length).length;
+    h+=`<button data-stage="${i}" aria-pressed="${ui.stage===i}"><span class="n">${list.length}</span><span class="l">${s}</span><span class="t">${p?p+' 待办':''}</span></button>`;
+  });
+  $('pipe').innerHTML=h;
+}
+function renderFlow(){
+  renderPipe();
+  const cs=$('fcompany');cs.innerHTML=optionList(companies(),ui.company,'全部业务公司');cs.value=ui.company;
+  const bs=$('fbatch');bs.innerHTML=optionList(batches(),ui.batch,'全部面试批次');bs.value=ui.batch;
+  renderGroups();
+  const q=ui.q.trim().toLowerCase();
+  let rows=state.cands.filter(c=>
+    (ui.stage==='all'||c.stage===ui.stage)&&
+    (!ui.company||c.company===ui.company)&&
+    (!ui.batch||c.batch===ui.batch)&&
+    (!ui.onlyPending||pending(c).length)&&
+    (!q||(c.name+(c.position||'')+c.company+(c.batch||'')).toLowerCase().includes(q)));
+  rows.sort((a,b)=>{
+    const ka=(isOver(a)?2:0)+(pending(a).length?1:0),kb=(isOver(b)?2:0)+(pending(b).length?1:0);
+    return kb-ka||String(b.updatedAt).localeCompare(String(a.updatedAt));
+  });
+  if(!rows.length){
+    $('list').innerHTML=`<div class="empty">${state.cands.length?'没有符合条件的候选人。':'还没有候选人。简历通过筛选、确定笔试后,点右上角“新增候选人”开始记录。'}</div>`;
+    return;
+  }
+  $('list').innerHTML=`<table><thead><tr><th>候选人</th><th>阶段</th><th>待办</th><th>来源与停留</th><th></th></tr></thead><tbody>`+
+  rows.map(c=>{
+    const p=pending(c),over=isOver(c);
+    const sub=c.stage<4?`${c.stage===1?'已等待':'本阶段第'} ${daysSince(c.stageDate)} 天${over?',已超期':''}`:`更新于 ${esc(c.updatedAt)}`;
+    return `<tr data-id="${c.id}">
+      <td><b>${esc(c.name)}</b><div class="sub">${esc(c.company)}${c.position?' / '+esc(c.position):''}</div></td>
+      <td data-label="阶段"><select class="stage-sel" aria-label="阶段">${STAGES.map((s,i)=>`<option value="${i}"${i===c.stage?' selected':''}>${s}</option>`).join('')}</select></td>
+      <td data-label="待办">${p.length?p.map(x=>`<span class="chip bad">${x}</span>`).join(''):(c.stage>=5?'<span class="sub">已终止</span>':(c.stage===0?'<span class="chip ok">资料齐全,可转待面试</span>':'<span class="chip ok">无待办</span>'))}</td>
+      <td data-label="来源">${esc(c.source||'-')}<div class="sub${over?' over':''}">${sub}</div>${c.batch?`<div class="sub">面试批次:${esc(c.batch)}${c.interviewDate?'('+esc(c.interviewDate)+')':''}</div>`:''}</td>
+      <td class="act"><button class="btn small" data-act="edit">编辑</button> ${state.forms[c.id]?'<button class="btn small" data-act="dlform">下载应聘表</button>':'<button class="btn small" data-act="upform">上传应聘表</button>'}</td></tr>`;
+  }).join('')+`</tbody></table>`;
+}
+
+function renderGroups(){
+  const m=new Map();
+  state.cands.forEach(c=>{
+    if(c.stage>1)return;
+    const k=c.company+'\u0001'+(c.position||'');
+    if(!m.has(k))m.set(k,{company:c.company,position:c.position||'',w:[],t:0});
+    const g=m.get(k);c.stage===1?g.w.push(c.id):g.t++;
+  });
+  const need=state.settings.batchSize||3;
+  const gs=[...m.values()].filter(g=>g.w.length).sort((a,b)=>(b.w.length>=need)-(a.w.length>=need)||b.w.length-a.w.length);
+  $('groups').innerHTML=gs.length?`<div class="gh">待面试的岗位(同岗位满 ${need} 人可开面试)</div><div class="groups">`+gs.map(g=>{
+    const ready=g.w.length>=need;
+    return `<div class="gcard${ready?' ready':''}"><b>${esc(g.company)}${g.position?' / '+esc(g.position):''}</b>
+      <div class="sub">待面试 ${g.w.length}/${need} 人${g.t?',另有 '+g.t+' 人笔试中':''}</div>
+      <div class="gact">${ready?'<span class="chip ok">已满员,可开面试</span>':`<span class="chip warn">还差 ${need-g.w.length} 人</span>`}
+      <button class="btn small" data-ids="${g.w.join(',')}">安排面试</button></div></div>`;
+  }).join('')+'</div>':'';
+}
+function openBatch(pre){
+  const waiting=state.cands.filter(c=>c.stage===1);
+  if(!waiting.length){toast('还没有处于“待面试”的候选人');return}
+  const sel=new Set(pre&&pre.length?pre:waiting.map(c=>c.id));
+  const d=today(),n=new Set(state.cands.filter(c=>c.batch&&c.interviewDate===d).map(c=>c.batch)).size+1;
+  $('bName').value=d.replace(/-/g,'')+'第'+n+'批';
+  $('bDate').value=d;
+  $('bList').innerHTML=waiting.map(c=>`<label class="bl"><input type="checkbox" value="${c.id}"${sel.has(c.id)?' checked':''}> ${esc(c.name)}<span class="sub">${esc(c.company)}${c.position?' / '+esc(c.position):''}</span></label>`).join('');
+  $('bdlg').showModal();
+}
+async function confirmBatch(){
+  const name=$('bName').value.trim();
+  const ids=[...$('bList').querySelectorAll('input:checked')].map(x=>x.value);
+  if(!name){toast('请填写批次名称');return}
+  if(!ids.length){toast('请至少选择一位候选人');return}
+  state.cands.forEach(c=>{if(ids.includes(c.id)){c.stage=2;c.stageDate=today();c.updatedAt=today();c.batch=name;c.interviewDate=$('bDate').value}});
+  await persist('cands');$('bdlg').close();renderFlow();toast(`已安排 ${ids.length} 人进入面试`);
+}
+
+/* ---------- dialog ---------- */
+function openDlg(id){
+  editingId=id||null;
+  const c=id?state.cands.find(x=>x.id===id):{name:'',company:'',position:'',source:'',stage:0,written:'',note:''};
+  $('dlgTitle').textContent=id?'编辑候选人':'新增候选人';
+  $('cName').value=c.name;$('cCompany').value=c.company;$('cPosition').value=c.position||'';
+  $('companyList').innerHTML=companies().map(x=>`<option value="${esc(x)}">`).join('');
+  $('cSource').innerHTML=optionList(state.settings.sources,c.source,'(未选)');$('cSource').value=c.source||'';
+  $('cStage').innerHTML=STAGES.map((s,i)=>`<option value="${i}">${s}</option>`).join('');$('cStage').value=c.stage;
+  $('cWritten').value=c.written||'';
+  $('cBatch').value=c.batch||'';$('cIDate').value=c.interviewDate||'';
+  $('batchList').innerHTML=batches().map(x=>`<option value="${esc(x)}">`).join('');
+  $('cNote').value=c.note||'';
+  stagedForm=null;renderFormStatus();
+  $('cDelete').classList.toggle('hidden',!id);
+  $('dlg').showModal();
+  $('cName').focus();
+}
+const isWord=f=>/\.docx?$/i.test(f.name);
+async function saveFormFile(c,file){
+  const rec={id:c.id,name:file.name,size:file.size,type:file.type,blob:file,uploadedAt:today()};
+  try{if(db)await idb.put('forms',rec)}catch(e){toast('上传失败,可能是浏览器空间不足');return false}
+  state.forms[c.id]=rec;c.hasForm=true;return true;
+}
+async function removeFormFile(c){
+  try{if(db)await idb.del('forms',c.id)}catch(e){}
+  delete state.forms[c.id];c.hasForm=false;
+}
+function renderFormStatus(){
+  const cur=editingId&&state.forms[editingId];let h;
+  if(stagedForm instanceof File){
+    h=`<span class="nm">${esc(stagedForm.name)}</span><span class="sub">${fmtSize(stagedForm.size)},保存后生效</span><button class="btn small" data-fa="pick">更换</button><button class="btn small" data-fa="undo">撤销</button>`;
+  }else if(cur&&stagedForm!=='remove'){
+    h=`<span class="nm">${esc(cur.name)}</span><span class="sub">${fmtSize(cur.size)},${esc(cur.uploadedAt||'')}上传</span><button class="btn small" data-fa="dl">下载</button><button class="btn small" data-fa="pick">更换</button><button class="btn small danger" data-fa="rm">删除</button>`;
+  }else if(stagedForm==='remove'){
+    h=`<span class="nm sub">保存后将删除已上传的文件</span><button class="btn small" data-fa="undo">撤销</button>`;
+  }else{
+    h=`<span class="nm sub">未上传</span><button class="btn small" data-fa="pick">选择 Word 文件</button>`;
+  }
+  $('formStatus').innerHTML=h;
+}
+async function saveCand(){
+  const name=$('cName').value.trim(),company=$('cCompany').value.trim();
+  if(!name||!company){toast('请填写姓名和业务公司');return}
+  const stage=+$('cStage').value;
+  let c=editingId?state.cands.find(x=>x.id===editingId):null;
+  const isNew=!c; if(isNew)c={id:uid(),stageDate:today()};
+  if(!isNew&&c.stage!==stage)c.stageDate=today();
+  Object.assign(c,{name,company,position:$('cPosition').value.trim(),source:$('cSource').value,stage,
+    written:$('cWritten').value.trim(),batch:$('cBatch').value.trim(),interviewDate:$('cIDate').value,note:$('cNote').value.trim(),updatedAt:today()});
+  if(isNew)state.cands.push(c);
+  if(stagedForm instanceof File){if(!await saveFormFile(c,stagedForm))return}
+  else if(stagedForm==='remove')await removeFormFile(c);
+  await persist('cands');
+  $('dlg').close();renderFlow();toast('已保存');
+}
+
+/* ---------- render: archive ---------- */
+function renderArchive(){
+  const srcs=state.settings.sources;
+  $('aSource').innerHTML=optionList(srcs,$('aSource').value);
+  $('asFilter').innerHTML=optionList(srcs,ui.aSource,'全部第三方');$('asFilter').value=ui.aSource;
+  $('amFilter').value=ui.aMonth;
+  if(!$('aDate').value)$('aDate').value=today();
+  $('todayChips').innerHTML=srcs.map(s=>{
+    const ok=state.archives.some(a=>a.date===today()&&a.source===s);
+    return `<span class="chip ${ok?'ok':'bad'}">${esc(s)}:${ok?'今天已存档':'今天未存档'}</span>`;
+  }).join('')||'<span class="hint">请先在“设置与备份”里填写第三方名称</span>';
+  const list=filteredArchives();
+  $('archiveList').innerHTML=list.length?list.map(a=>`<div class="arc" data-id="${a.id}">
+    <div class="arc-h"><b>${esc(a.date)}</b><span>${esc(a.source)}</span>${a.count!==''&&a.count!=null?`<span class="sub">简历 ${esc(a.count)} 份</span>`:''}<span class="grow"></span><button class="btn small danger" data-act="delArc">删除记录</button></div>
+    ${a.note?`<div class="sub">${esc(a.note)}</div>`:''}
+    ${a.files.map((f,i)=>`<div class="file"><span class="nm">${esc(f.name)}</span><span class="sub">${fmtSize(f.size)}</span><button class="btn small" data-act="dl" data-i="${i}">下载</button></div>`).join('')}
+  </div>`).join(''):'<div class="empty">还没有存档。选择第三方和文件后点“存档”即可。</div>';
+  if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{$('usage').textContent=`文件已占用约 ${fmtSize(e.usage||0)} 浏览器空间。`}).catch(()=>{});
+}
+function filteredArchives(){
+  return state.archives.filter(a=>(!ui.aSource||a.source===ui.aSource)&&(!ui.aMonth||a.date.startsWith(ui.aMonth)))
+    .sort((a,b)=>b.date.localeCompare(a.date)||(b.createdAt||0)-(a.createdAt||0));
+}
+async function saveArchive(){
+  const files=[...$('aFiles').files];
+  if(!files.length){toast('请先选择文件');return}
+  if(!$('aSource').value){toast('请先选择第三方');return}
+  const rec={id:uid(),date:$('aDate').value||today(),source:$('aSource').value,count:$('aCount').value,note:$('aNote').value.trim(),createdAt:Date.now(),
+    files:files.map(f=>({name:f.name,size:f.size,type:f.type,blob:f}))};
+  try{ if(db)await idb.put('archives',rec); }catch(e){toast('存档失败,可能是浏览器空间不足');return}
+  state.archives.push(rec);
+  $('aFiles').value='';$('aCount').value='';$('aNote').value='';
+  renderArchive();toast('已存档');
+}
+function download(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+
+/* ---------- settings / export ---------- */
+function renderSettings(){
+  $('sCompanies').value=state.settings.companies.join('\n');
+  $('sSources').value=state.settings.sources.join('\n');
+  $('sOverdue').value=state.settings.overdue;
+  $('sBatch').value=state.settings.batchSize||3;
+}
+const lines=t=>[...new Set(t.split('\n').map(x=>x.trim()).filter(Boolean))];
+async function saveSettings(){
+  state.settings.companies=lines($('sCompanies').value);
+  state.settings.sources=lines($('sSources').value);
+  state.settings.overdue=Math.max(1,+$('sOverdue').value||7);
+  state.settings.batchSize=Math.max(1,+$('sBatch').value||3);
+  await persist('settings');renderAll();toast('已保存设置');
+}
+function exportExcel(){
+  const cand=state.cands.map(c=>({姓名:c.name,业务公司:c.company,岗位:c.position||'',第三方:c.source||'',当前阶段:STAGES[c.stage],进入本阶段日期:c.stageDate,
+    笔试成绩:c.written||'',应聘收集表:state.forms[c.id]?'已上传('+state.forms[c.id].name+')':(c.form?'已收':''),面试批次:c.batch||'',面试日期:c.interviewDate||'',
+    当前待办:pending(c).join('、'),备注:c.note||'',更新日期:c.updatedAt}));
+  const arc=[];state.archives.slice().sort((a,b)=>b.date.localeCompare(a.date)).forEach(a=>{
+    (a.files.length?a.files:[{name:''}]).forEach(f=>arc.push({日期:a.date,第三方:a.source,简历份数:a.count||'',文件名:f.name,备注:a.note||''}));});
+  if(window.XLSX){
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cand),'正式流程');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(arc),'简历存档清单');
+    XLSX.writeFile(wb,`招聘进度_${today()}.xlsx`);
+  }else{
+    const keys=Object.keys(cand[0]||{姓名:''});
+    const csv=[keys.join(',')].concat(cand.map(r=>keys.map(k=>'"'+String(r[k]).replace(/"/g,'""')+'"').join(','))).join('\n');
+    download(new Blob(['\ufeff'+csv],{type:'text/csv'}),`招聘进度_${today()}.csv`);
+    toast('Excel组件未加载(需联网),已导出CSV');
+  }
+}
+function exportJson(){
+  const data={version:1,settings:state.settings,cands:state.cands};
+  download(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}),`招聘进度备份_${today()}.json`);
+}
+async function importJson(file){
+  try{
+    const d=JSON.parse(await file.text());
+    if(!d||!Array.isArray(d.cands))throw 0;
+    if(!confirm('恢复备份会覆盖当前的候选人和设置(不影响已存档的文件),确定吗?'))return;
+    const oldFmt=!(d.settings&&d.settings.schema===2);
+    state.cands=d.cands;Object.assign(state.settings,d.settings||{});
+    if(oldFmt)state.cands.forEach(mapOld);
+    state.settings.schema=2;
+    state.cands.forEach(c=>{c.hasForm=!!state.forms[c.id]});
+    await persist('cands');await persist('settings');renderAll();toast('已恢复');
+  }catch(e){toast('备份文件无法读取')}
+}
+
+/* ---------- wiring ---------- */
+function renderAll(){renderFlow();renderArchive();renderSettings()}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['flow','archive','settings'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));
+}));
+$('pipe').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ui.stage=b.dataset.stage==='all'?'all':+b.dataset.stage;renderFlow()});
+$('q').addEventListener('input',e=>{ui.q=e.target.value;renderFlow()});
+$('fcompany').addEventListener('change',e=>{ui.company=e.target.value;renderFlow()});
+$('fbatch').addEventListener('change',e=>{ui.batch=e.target.value;renderFlow()});
+$('addBatch').addEventListener('click',()=>openBatch());
+$('groups').addEventListener('click',e=>{const b=e.target.closest('[data-ids]');if(b)openBatch(b.dataset.ids.split(','))});
+$('bOk').addEventListener('click',confirmBatch);
+$('bCancel').addEventListener('click',()=>$('bdlg').close());
+$('onlyPending').addEventListener('change',e=>{ui.onlyPending=e.target.checked;renderFlow()});
+$('addCand').addEventListener('click',()=>openDlg());
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const id=b.closest('tr').dataset.id;
+  if(b.dataset.act==='edit')openDlg(id);
+  if(b.dataset.act==='upform'){rowTarget=id;$('rowForm').click()}
+  if(b.dataset.act==='dlform'){const r=state.forms[id];if(r)download(r.blob,r.name)}
+});
+$('rowForm').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(!f||!rowTarget)return;
+  if(!isWord(f)){toast('请上传 Word 文件(.doc 或 .docx)');return}
+  const c=state.cands.find(x=>x.id===rowTarget);if(!c)return;
+  if(await saveFormFile(c,f)){c.updatedAt=today();await persist('cands');renderFlow();toast('应聘收集表已上传')}
+});
+$('formStatus').addEventListener('click',e=>{
+  const b=e.target.closest('[data-fa]');if(!b)return;
+  const a=b.dataset.fa;
+  if(a==='pick')$('cFormFile').click();
+  if(a==='undo'){stagedForm=null;renderFormStatus()}
+  if(a==='rm'){stagedForm='remove';renderFormStatus()}
+  if(a==='dl'){const r=state.forms[editingId];if(r)download(r.blob,r.name)}
+});
+$('cFormFile').addEventListener('change',e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(!f)return;
+  if(!isWord(f)){toast('请上传 Word 文件(.doc 或 .docx)');return}
+  stagedForm=f;renderFormStatus();
+});
+$('list').addEventListener('change',async e=>{
+  if(!e.target.classList.contains('stage-sel'))return;
+  const c=state.cands.find(x=>x.id===e.target.closest('tr').dataset.id);
+  c.stage=+e.target.value;c.stageDate=today();c.updatedAt=today();
+  await persist('cands');renderFlow();toast('阶段已更新');
+});
+$('cSave').addEventListener('click',saveCand);
+$('cCancel').addEventListener('click',()=>$('dlg').close());
+$('cDelete').addEventListener('click',async()=>{
+  if(!confirm('确定删除这位候选人吗?'))return;
+  const dc=state.cands.find(x=>x.id===editingId);if(dc)await removeFormFile(dc);
+  state.cands=state.cands.filter(x=>x.id!==editingId);await persist('cands');$('dlg').close();renderFlow();toast('已删除');
+});
+$('saveArchive').addEventListener('click',saveArchive);
+$('asFilter').addEventListener('change',e=>{ui.aSource=e.target.value;renderArchive()});
+$('amFilter').addEventListener('change',e=>{ui.aMonth=e.target.value;renderArchive()});
+$('clearAF').addEventListener('click',()=>{ui.aSource='';ui.aMonth='';renderArchive()});
+$('archiveList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=state.archives.find(x=>x.id===b.closest('.arc').dataset.id);
+  if(b.dataset.act==='dl'){const f=a.files[+b.dataset.i];download(f.blob,f.name)}
+  if(b.dataset.act==='delArc'){
+    if(!confirm('删除这条存档记录和其中的文件?删除后无法恢复。'))return;
+    if(db)await idb.del('archives',a.id);
+    state.archives=state.archives.filter(x=>x!==a);renderArchive();toast('已删除');
+  }
+});
+$('dlAll').addEventListener('click',async()=>{
+  const fs=filteredArchives().flatMap(a=>a.files.map(f=>({blob:f.blob,name:`${a.date}_${a.source}_${f.name}`})));
+  if(!fs.length){toast('列表里没有文件');return}
+  if(fs.length>1&&!confirm(`将依次下载 ${fs.length} 个文件,浏览器可能会询问是否允许多个下载。继续吗?`))return;
+  for(const f of fs){download(f.blob,f.name);await new Promise(r=>setTimeout(r,500))}
+});
+$('saveSettings').addEventListener('click',saveSettings);
+$('exXlsx').addEventListener('click',exportExcel);
+$('exJson').addEventListener('click',exportJson);
+$('imJson').addEventListener('click',()=>$('imFile').click());
+$('imFile').addEventListener('change',e=>{if(e.target.files[0])importJson(e.target.files[0]);e.target.value=''});
+init();
+</script>
+</body>
+</html>
