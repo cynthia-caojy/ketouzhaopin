@@ -431,6 +431,7 @@ async function confirmBatch(){
   try{
     for(const item of previous){
       item.c.stage=2;item.c.stageDate=today();item.c.updatedAt=today();
+      item.c.batch=name;item.c.interviewDate=$('bDate').value;
       await syncCandidateToCloud(item.c);
     }
   }catch(error){
@@ -440,7 +441,6 @@ async function confirmBatch(){
     toast('云端阶段同步失败，未完成批量安排：'+(error.message||'请重试'));
     return;
   }
-  selected.forEach(c=>{c.batch=name;c.interviewDate=$('bDate').value});
   await persist('cands');$('bdlg').close();renderFlow();toast(`已同步 ${ids.length} 人进入面试阶段`);
 }
 
@@ -452,7 +452,8 @@ async function syncCandidateToCloud(c){
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({
       name:c.name,company:c.company,position:c.position||'',
-      source:c.source||'',stage:Number(c.stage)||0,note:c.note||''
+      source:c.source||'',stage:Number(c.stage)||0,note:c.note||'',
+      written:c.written||'',batch:c.batch||'',interviewDate:c.interviewDate||''
     })
   });
   const result=await response.json();
@@ -513,7 +514,10 @@ async function saveCand(){
     position:$('cPosition').value.trim(),
     source:$('cSource').value,
     stage,
-    note:$('cNote').value.trim()
+    note:$('cNote').value.trim(),
+    written:$('cWritten').value.trim(),
+    batch:$('cBatch').value.trim(),
+    interviewDate:$('cIDate').value
   };
 
   // 新增记录先写入云端，成功后才更新页面，避免出现“页面保存成功但云端没有”的假象
