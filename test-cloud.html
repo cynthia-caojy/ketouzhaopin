@@ -509,13 +509,33 @@ async function saveCand(){
       saveButton.disabled=false;
     }
   }else{
-    if(c.stage!==stage)c.stageDate=today();
-    Object.assign(c,payload,{
-      written:$('cWritten').value.trim(),
-      batch:$('cBatch').value.trim(),
-      interviewDate:$('cIDate').value,
-      updatedAt:today()
-    });
+    // 编辑记录先同步云端，云端成功后再更新页面本地状态
+    const saveButton=$('cSave');
+    saveButton.disabled=true;
+    try{
+      if(!c.id)throw new Error('当前候选人缺少云端记录 ID，请刷新页面后重试');
+      const response=await fetch(API_BASE+'/candidates/'+encodeURIComponent(c.id),{
+        method:'PATCH',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(payload)
+      });
+      const result=await response.json();
+      if(!response.ok||!result.success)throw new Error(result.message||('HTTP '+response.status));
+
+      if(c.stage!==stage)c.stageDate=today();
+      Object.assign(c,payload,{
+        written:$('cWritten').value.trim(),
+        batch:$('cBatch').value.trim(),
+        interviewDate:$('cIDate').value,
+        updatedAt:today()
+      });
+    }catch(error){
+      console.error('云端编辑候选人失败:',error);
+      toast('云端编辑失败：'+(error.message||'请检查网络或接口'));
+      return;
+    }finally{
+      saveButton.disabled=false;
+    }
   }
 
   if(stagedForm instanceof File){
@@ -526,7 +546,7 @@ async function saveCand(){
   await persist('cands');
   $('dlg').close();
   renderFlow();
-  toast(isNew?'已写入云端':'已保存到本机；编辑同步尚未开通');
+  toast(isNew?'已写入云端':'编辑已同步到云端');
 }
 
 /* ---------- render: archive ---------- */
