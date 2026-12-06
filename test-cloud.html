@@ -426,8 +426,38 @@ async function confirmBatch(){
   const ids=[...$('bList').querySelectorAll('input:checked')].map(x=>x.value);
   if(!name){toast('请填写批次名称');return}
   if(!ids.length){toast('请至少选择一位候选人');return}
-  state.cands.forEach(c=>{if(ids.includes(c.id)){c.stage=2;c.stageDate=today();c.updatedAt=today();c.batch=name;c.interviewDate=$('bDate').value}});
-  await persist('cands');$('bdlg').close();renderFlow();toast(`已安排 ${ids.length} 人进入面试`);
+  const selected=state.cands.filter(c=>ids.includes(c.id));
+  const previous=selected.map(c=>({c,stage:c.stage,stageDate:c.stageDate,updatedAt:c.updatedAt,batch:c.batch,interviewDate:c.interviewDate}));
+  try{
+    for(const item of previous){
+      item.c.stage=2;item.c.stageDate=today();item.c.updatedAt=today();
+      await syncCandidateToCloud(item.c);
+    }
+  }catch(error){
+    for(const item of previous){
+      Object.assign(item.c,{stage:item.stage,stageDate:item.stageDate,updatedAt:item.updatedAt,batch:item.batch,interviewDate:item.interviewDate});
+    }
+    toast('云端阶段同步失败，未完成批量安排：'+(error.message||'请重试'));
+    return;
+  }
+  selected.forEach(c=>{c.batch=name;c.interviewDate=$('bDate').value});
+  await persist('cands');$('bdlg').close();renderFlow();toast(`已同步 ${ids.length} 人进入面试阶段`);
+}
+
+
+async function syncCandidateToCloud(c){
+  if(!c||!c.id)throw new Error('候选人缺少云端记录 ID，请刷新页面后重试');
+  const response=await fetch(API_BASE+'/candidates/'+encodeURIComponent(c.id),{
+    method:'PATCH',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      name:c.name,company:c.company,position:c.position||'',
+      source:c.source||'',stage:Number(c.stage)||0,note:c.note||''
+    })
+  });
+  const result=await response.json();
+  if(!response.ok||!result.success)throw new Error(result.message||('HTTP '+response.status));
+  return result;
 }
 
 /* ---------- dialog ---------- */
@@ -683,8 +713,19 @@ $('cFormFile').addEventListener('change',e=>{
 $('list').addEventListener('change',async e=>{
   if(!e.target.classList.contains('stage-sel'))return;
   const c=state.cands.find(x=>x.id===e.target.closest('tr').dataset.id);
+  if(!c)return;
+  const previous={stage:c.stage,stageDate:c.stageDate,updatedAt:c.updatedAt};
   c.stage=+e.target.value;c.stageDate=today();c.updatedAt=today();
-  await persist('cands');renderFlow();toast('阶段已更新');
+  e.target.disabled=true;
+  try{
+    await syncCandidateToCloud(c);
+    await persist('cands');renderFlow();toast('阶段已同步到云端');
+  }catch(error){
+    Object.assign(c,previous);
+    renderFlow();toast('阶段同步失败，已恢复原阶段：'+(error.message||'请重试'));
+  }finally{
+    e.target.disabled=false;
+  }
 });
 $('cSave').addEventListener('click',saveCand);
 $('cCancel').addEventListener('click',()=>$('dlg').close());
